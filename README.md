@@ -1,40 +1,65 @@
-# Hollow Knight for the AYN Thor — dual-screen ("HK: Dual Souls")
+# Hollow Knight DSL: dual-screen Hollow Knight for the Retroid Pocket Duo Lite
 
-A native Android port of **Hollow Knight** (GOG/Steam, v1.5.12620 "Voidheart") for the AYN Thor
-dual-screen handheld, in the spirit of the
-[PS Vita port](https://github.com/PatnosDD/Hollow-Knight-PsVita): a same-version Unity rebuild that
-you provision **from your own copy of the game**. Unlike the Vita port there is **no PC step** — the
-patch applier is compiled into the APK, so it's folder → patch → done, entirely on the device.
+A version of [igawa6's dualsouls](https://github.com/igawa6/dualsouls), the dual-screen Android port of
+Hollow Knight for the AYN Thor, changed to run on the Retroid Pocket Duo Lite (4 GB). It is based on
+dualsouls v1.0.3 and uses the same game data (Hollow Knight 1.5.12620, GOG or Steam).
 
-**IMPORTANT: You must own Hollow Knight on GOG or Steam to use this. One patch serves both stores**
-(their game data is byte-identical — measured, 1,759 of 1,761 files; the two that differ are store
-DLLs the patch never touches).
+You need your own copy of Hollow Knight on GOG or Steam.
 
-## What the bottom screen does
+## Changes from dualsouls 1.0.3
 
-- **Live HUD** — masks, soul vessel, geo, mirrored to the bottom panel; the top screen stays clean.
-- **Companion panes** — Map / Inventory / Charms, touch-driven, while the game keeps running on top:
-  - **Map**: live quick-map of your current area with the "you are here" compass, pinch-zoom,
-    drag-pan, and a reset pill. Auto-updates as you explore; markers and pins follow real progress,
-    including your shade and an active dream gate.
-  - **Inventory**: tap any item for its name, description and control prompt (with the proper
-    controller glyph).
-  - **Charms**: full grid of obtained charms, tap for details, equipped row and notch count
-    mirrored up top.
-- **Story overlays** — tutorials, lore tablets, NPC dialogue (with the speaker's name), item popups
-  and the opening attribution render on the bottom panel on a clean black background.
-- **Fade sync** — room transitions, deaths and cutscene fades mirror 1:1 on both screens.
-- Plus: FPS + battery readout, per-area name, equipped-charm strip, screen-off when the app
-  is backgrounded.
+Performance
+- Multithreaded rendering is on.
+- The top screen renders at 960x540, 1280x720 or 1920x1080. Default 1280x720.
+- The frame rate cap is 30, 45 or 60. Default 45.
+- The bottom screen renders at 960x720 or 1280x960. Default 960x720. The original renders it at 2480x2160.
+- The dimmed copy of the game behind the bottom screen is replaced with black.
 
-## Everything else
+The resolutions and the cap are set in the game's own **Options → Video** menu, apply immediately and are
+remembered. The bottom screen setting replaces the Full Screen row.
 
-- **Plug-and-play controllers**: the Thor's built-in pad (both Standard and Xbox handle styles),
-  plus external Xbox / PS4 / PS5 / Switch pads — each gets its own button glyphs automatically.
-- **Touch controls** appear automatically when no gamepad is present.
-- **Rumble** through the Thor's body motor and external pads' motors.
-- **120 fps** capable (set the Thor's display to 120 Hz), correct frame pacing.
-- Video cutscenes, save slots, all 501 rooms — the whole game.
+Bottom screen
+- Laid out for the 4:3 panel, with even margins on the Map, Inventory and Charms tabs.
+- Text and icons are about 10% larger than the original layout on most of the screen.
+- Text no longer looks thin on the Inventory and Charms tabs.
+- Long item descriptions shrink to fit their column.
+- The button prompt under an item name lines up with its button.
+
+Fixes
+- Saving works on devices whose storage does not support hard links. On these, the original could not
+  update a save slot after it was first written.
+
+The app installs as "Hollow Knight DSL" (`duolite.dualsouls`), next to the original if you have it.
+
+### Measured frame rates
+
+Forgotten Crossroads, moving and fighting, bottom screen at 960x720:
+
+| Top screen | Cap | Result |
+|---|---|---|
+| 1920x1080 | 30 | 28 fps average |
+| 1280x720 | 45 | holds 45 (in-game counter) |
+| 960x540 | 60 | 49 fps average |
+
+Tested on one device running GammaOS Next Lite (Android 14). The original v1.0.3 ran at 23 to 27 fps in
+early areas on the same device.
+
+## Bottom screen
+
+- **HUD**: masks, soul vessel and geo.
+- **Map**: map of the current area with pinch zoom, drag and a reset button. Shows your shade and an active
+  dream gate.
+- **Inventory**: tap an item for its name, description and control prompt.
+- **Charms**: tap a charm for its details. Equipped charms and notches are shown at the top.
+- Tutorials, lore tablets, NPC dialogue and item popups.
+- Screen fades follow the top screen.
+- Frame rate, battery level and area name.
+
+## Other features
+
+- Built-in controls and external Xbox, PS4, PS5 and Switch controllers, each with its own button icons.
+- Touch controls when no controller is present (**Options → Controller**).
+- Video cutscenes, save slots and all rooms.
 
 ## Skins
 
@@ -57,10 +82,9 @@ is why a pack can look correct here even when parts of it were never finished.
 
 ## Mod menu (quality-of-life / cheats)
 
-**Off by default — zero footprint until you opt in.** Tick **Mod menu** in the hub and a small gear
-icon appears next to the bottom-screen fps corner. Tap it for the pane. Everything is toggleable
-**live, mid-gameplay** and fully revertible; **MASTER** gates the lot, and **RESET** returns every
-value to vanilla.
+Off by default. Use it from the game (**Options → Mods**), or tick **Mod menu** in the hub and tap the gear icon
+next to the bottom-screen fps readout. Everything can be switched during gameplay. **MASTER** turns all of it on
+or off, and **RESET** returns every value to vanilla.
 
 Traversal and utility: always-run, auto-map, innate compass, innate geo magnet, fast room
 transitions, bench teleport (tap a bench pin on the map). Combat: nail damage ×N, damage cap,
@@ -71,105 +95,103 @@ with save / load / delete.
 
 State lives in `tweaks.json`; per-save snapshots make reverts exact.
 
-## Compromises
-
-- A few of Hollow Knight's shaders are hand-reconstructed approximations (AssetRipper cannot
-  extract the originals). Lighting/bloom are very close but not pixel-identical to PC.
-- Video cutscenes are VP8-transcoded (the Linux editor cannot import H.264); quality is
-  near-identical.
-- The bottom-screen feature set is built for the AYN Thor's second panel. On single-screen
-  devices the game runs, but the companion has nowhere to draw (set `dualScreen: 0`).
-
 ## Installing
 
-1. Install `dualsouls-v1.0.0-thor-arm64.apk`. It opens to its hub screen — it cannot run yet.
-2. Copy your whole **Hollow Knight folder** to the device — the folder that contains
-   `Hollow Knight_Data` (GOG) or `hollow_knight_Data` (Steam).
+You need `dualsouls-duolite-v2.0-arm64.apk` (see [docs/BUILDING.md](docs/BUILDING.md)) and
+`hk-android-gog.xdelta` from the
+[dualsouls v1.0.3 release](https://github.com/igawa6/dualsouls/releases/tag/1.0.3). The patch works for both
+GOG and Steam copies.
+
+1. Install the APK. It opens to its hub screen.
+2. Copy your whole **Hollow Knight folder** to the device: the folder that contains `Hollow Knight_Data`
+   (GOG) or `hollow_knight_Data` (Steam).
 3. Copy `hk-android-gog.xdelta` to the device.
-4. In the app: **Import Game** → tap *Your Hollow Knight folder* and *Patch file* (either order;
-   each row ticks when verified) → **Build game data** (a few minutes) → **START GAME**.
-   The first start after a build relaunches the app once — that is normal (Unity mounts the game
-   data during startup, before the app's own code runs).
-5. Needs ~1 GB free for the built data, plus room for your copied game folder (which you can
-   delete afterwards).
+4. In the app: **Import Game**, choose *Your Hollow Knight folder* and *Patch file*, then **Build game data**
+   (a few minutes), then **START GAME**. The first start after a build relaunches the app once.
+5. This needs about 1 GB free for the built data, plus room for the copied game folder, which you can delete
+   afterwards.
 
-**PC/Termux alternative** (same patch):
+### Building the game data on a computer
 
+    python3 tools/manifest-from-source.py manifest-gog.json
     tools/hkapply.sh "<Hollow Knight folder>" hk-android-gog.xdelta manifest-gog.json
 
-Use a current **xdelta3** (3.1 or newer). Older builds — 3.0.11 among them — mis-decode this
-patch's secondary compression and produce a file of exactly the right size but wrong contents. The
-script hashes its output and refuses it rather than handing you a broken .obb, so a `VERIFY FAILED`
-here usually means your xdelta3 is too old, not that your game copy is wrong.
-
-then copy the produced `main.1.igawa6.dualsouls.obb` to the device and use
-*Install a prebuilt .obb* on the hub.
+Use xdelta3 3.1 or newer; older versions produce a wrong file, which the script rejects with `VERIFY FAILED`.
+Copy the resulting `main.1.duolite.dualsouls.obb` to the device and choose *Install a prebuilt .obb* on the hub.
 
 ## Updating
 
-- Install the new APK **over** the old one (`adb install -r`, or just open the new APK). Your
-  saves and game data are kept. **Never uninstall first** — uninstalling deletes the built game
-  data and your saves.
-- If the release notes say *"game data rebuild required"*, the app will tell you the installed
-  data belongs to an older version and send you back to Import Game — re-run **Build game data**
-  with the new patch. Saves are untouched by a rebuild.
-- Android's **Clear storage** is treated as a factory reset: it discards saves and the built
-  game data, and setup runs from scratch.
+- Install the new APK over the old one. Saves and game data are kept.
+- Do not uninstall first. Uninstalling deletes the game data and your saves. Android's **Clear storage** does
+  the same.
+- An APK signed with a different key will not install over an existing one.
 
 ## Save files
 
-Hollow Knight's four save slots live in `Android/data/igawa6.dualsouls/files/`. The hub's
-**Save Files** page exports any slot to a folder you choose and imports one back (the previous
-slot contents are kept alongside as `.bak`). Saves from the PC version are not directly
-compatible (different format wrapping) — use slots the app created.
+Saves are in `Android/data/duolite.dualsouls/files/`. The hub's **Save Files** page exports a slot to a folder
+and imports one back; the previous contents are kept as `.bak`. To move a save from the original dualsouls app,
+export it there and import it here. PC saves are not directly compatible.
+
+## Settings files
+
+Both are in `Android/data/duolite.dualsouls/files/`.
+
+- `duolite.cfg`: the Video menu settings. Delete it to return to the defaults.
+- `hkds_layout.json`: the bottom-screen layout, written on first start. An existing file is not replaced by an
+  update; delete it to get the current layout. Changes apply while the game is running.
+
+The hub checks this repository's releases for updates when it opens. It only offers the page; nothing is
+downloaded.
+
+## Known issues
+
+- 45 fps on a 60 Hz screen is not perfectly even: some frames stay up for one refresh and others for two.
+- After dying, the shade is drawn on the map as two white dots, because its black head does not show on the black
+  background.
+- A few shaders are approximations and do not match the PC version exactly.
+- Not tested on this device: building the game data in the app, rumble, external controllers, and the bottom
+  screen with charms collected.
 
 ## Troubleshooting
 
-- **Black screen on launch after copying an .obb by hand** — use *Install a prebuilt .obb* on the
-  hub instead of a raw file copy; a hand-copied file is missing the install stamp and gets cleaned
-  up as an orphan. (Sideloading over adb: `adb push` both the OBB and a `hk_data_stamp.txt`
-  containing `nohash:<obb size in bytes>` into `Android/data/igawa6.dualsouls/files/` — push the
-  stamp as a *file*; a shell-redirected `echo` creates it with permissions the app cannot read.)
-- **"The installed game data belongs to a different version of this app"** — this APK expects the
-  data built with its own patch. Re-run *Build game data* with the patch from the same release.
-- **The app says the game data is installed but the game never starts** — Android has not granted
-  it storage access, so Unity refuses to mount the data (logcat repeats "No permission to read
-  external storage"). Accept the permission prompt on first launch, or grant it under
-  Settings → Apps → HK: Dual Souls → Permissions → Files. Builds before 1.0.0 could not request it
-  at all on Android 13+.
-- **First launch after installing takes ~1 minute** — Android is optimizing the app (dex2oat);
-  it is not a crash. Later launches are fast.
-- **"x of 1761 files are wrong" while picking the folder** — your copy is incomplete or modded;
-  verify/reinstall the game on GOG/Steam and re-copy.
-- **Bottom screen stays black at the title menu** — expected; it shows the logo, and content
-  appears in gameplay.
+- **Black screen after copying an .obb by hand**: use *Install a prebuilt .obb* on the hub. With adb, push both
+  the .obb and a `hk_data_stamp.txt` containing `nohash:<obb size in bytes>` into
+  `Android/data/duolite.dualsouls/files/`. Push the stamp as a file; one created with `echo` in the adb shell
+  cannot be read by the app.
+- **"The installed game data belongs to a different version of this app"**: run *Build game data* again with the
+  patch from dualsouls v1.0.3.
+- **The game data is installed but the game does not start**: allow file access under Settings → Apps → Hollow
+  Knight DSL → Permissions.
+- **The first launch takes about a minute**: Android is optimizing the app. Later launches are faster.
+- **"x of 1761 files are wrong"**: your copy is incomplete or modded. Verify it on GOG or Steam and copy it
+  again.
+- **The bottom screen only shows the logo at the title menu**: this is normal. Content appears in gameplay.
 
-## Building it yourself / source
+## Source
 
-The runtime scripts (dual-screen, companion, input, provisioning), the native blit plugin, the
-patch tooling and the build harness are in this repository; `docs/BUILDING.md` documents the build
-and release pipeline.
+- `native/duolite.c`, `native/duolite.h` and `native/hkgpu.c`: the Duo Lite changes.
+- `Assets/`: igawa6's scripts. Only the update address in `HKUpdate.cs` is changed.
+- [docs/BUILDING.md](docs/BUILDING.md): how to build the APK.
+- [docs/RELEASE-NOTES-v2.0.md](docs/RELEASE-NOTES-v2.0.md): release notes.
+- [docs/archive/dualsouls-1.x](docs/archive/dualsouls-1.x): README, release notes and documents from the original
+  project.
 
-**What the repository does and does not contain.** The source tree carries no Team Cherry art,
-audio, scenes or game data: the bottom screen's chrome is either drawn procedurally at runtime or
-baked out of *your* copy of the game on first use, and the app icon is original artwork. What it
-cannot avoid carrying is the *shape* of the game — script names, sprite and FSM identifiers, and
-the file list the patch is built against. The release artifacts are a different matter; see the
-disclaimer and `REDISTRIBUTION-AUDIT.md`.
+This repository contains no game data, artwork or audio. See
+[REDISTRIBUTION-AUDIT.md](REDISTRIBUTION-AUDIT.md), written by igawa6 for the original release.
 
 ## Credits
 
-- **Team Cherry** — Hollow Knight. Buy it. Buy Silksong. This project exists because the game is
-  worth carrying everywhere.
-- **PatnosDD** — the PS Vita port that proved the same-version-rebuild approach.
-- **rosbean's balatro-dualscreen** — the dual-screen UX prior art for the Thor.
-- **PrashantMohta / CustomKnight** — the skin format this port reads.
-- **AssetRipper**, **xdelta3** (Josh MacDonald), **Unity** — the tools that made it possible.
+- **Team Cherry** for Hollow Knight. Thank you for the hard work that went into an awesome game. Please buy it,
+  and Silksong.
+- **igawa6** for [dualsouls](https://github.com/igawa6/dualsouls), the original dual-screen port. The port itself,
+  the bottom-screen features, the skin support and the mod menu are their work.
+- **PatnosDD** for the [PS Vita port](https://github.com/PatnosDD/Hollow-Knight-PsVita), which dualsouls follows.
+- **rosbean** for balatro-dualscreen, the dual-screen design dualsouls drew on.
+- **PrashantMohta / CustomKnight** for the skin format.
+- **AssetRipper**, **xdelta3** (Josh MacDonald), **Apktool** and **Unity**.
 
 ## Disclaimer
 
-**This requires a legally purchased copy of Hollow Knight.** The APK contains the game's compiled
-code and the patch reconstructs the game's data — describing this release as "clean of game
-content" would be false, which is why ownership is required and why the reconstruction runs
-against *your* copy. This is a fan port, not affiliated with or endorsed by Team Cherry. If Team
-Cherry objects to this project it will be taken down.
+This requires a legally purchased copy of Hollow Knight. The APK contains the game's compiled code, and the
+patch reconstructs the game's data from your copy. This is an unofficial fan project, not affiliated with or
+endorsed by Team Cherry. If Team Cherry objects to it, it will be taken down.

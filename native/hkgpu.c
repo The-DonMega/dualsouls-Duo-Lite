@@ -12,6 +12,7 @@
 #include <GLES3/gl3.h>
 #include "IUnityInterface.h"
 #include "IUnityGraphics.h"
+#include "duolite.h"
 
 #define LOG(...) __android_log_print(ANDROID_LOG_INFO, "HKGPU", __VA_ARGS__)
 
@@ -23,9 +24,9 @@ static volatile GLuint g_bgTexId = 0;
 static volatile int g_flip = 1;
 static volatile int g_bgFlip = 1;
 static volatile float g_dim = 0.25f;      // main-frame backdrop brightness (0=black,1=full)
-// centre-crop the 16:9 main frame into the 8:7 bottom panel (no distortion, fills height)
-static volatile float g_bgUvScaleX = 0.6458f;   // 1240/1920
-static volatile float g_bgUvOffX = 0.1771f;     // (1920-1240)/2/1920
+// centre-crop the 16:9 main frame into the 4:3 bottom panel (no distortion, fills height)
+static volatile float g_bgUvScaleX = 0.75f;    // 1440/1920 (4:3 panel)
+static volatile float g_bgUvOffX = 0.125f;      // (1920-1440)/2/1920
 static EGLDisplay g_dpy = EGL_NO_DISPLAY;
 static EGLSurface g_auxSurf = EGL_NO_SURFACE;
 static GLuint g_prog = 0;
@@ -134,10 +135,17 @@ static void OnRenderEvent(int eventId){
     drawTex(g_bgTexId, g_bgFlip, g_bgUvScaleX, g_bgUvOffX, g_dim);
   }
   // 2) HUD + overlays (transparent bg) alpha-blended on top
-  glEnable(GL_BLEND); glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+  // The texture was drawn over transparent black, so its colours already carry their alpha. Multiplying
+  // by it again (GL_SRC_ALPHA) faded every soft edge twice and ate the thin strokes of small text.
+  glEnable(GL_BLEND); glBlendFunc(GL_ONE, GL_ONE_MINUS_SRC_ALPHA);
   drawTex(tex, g_flip, 1.0f, 0.0f, 1.0f);
   glDisable(GL_BLEND);
 
+  static EGLSurface syncSurf; static int syncWas = 0;
+  if(syncSurf != g_auxSurf || syncWas != duolite_nosync){
+    syncSurf = g_auxSurf; syncWas = duolite_nosync;
+    eglSwapInterval(dpy, syncWas ? 0 : 1);   // applies to the current draw surface, i.e. the bottom one
+  }
   eglSwapBuffers(dpy,g_auxSurf);
 
   // restore Unity's surface + the state we changed
@@ -153,7 +161,7 @@ static void OnRenderEvent(int eventId){
 }
 
 UNITY_INTERFACE_EXPORT UnityRenderingEvent UNITY_INTERFACE_API hkGetRenderEventFunc(void){ return OnRenderEvent; }
-UNITY_INTERFACE_EXPORT void UNITY_INTERFACE_API hkSetTexture(int texId, int w, int h){ (void)w;(void)h; g_texId=(GLuint)texId; }
+UNITY_INTERFACE_EXPORT void UNITY_INTERFACE_API hkSetTexture(int texId, int w, int h){ (void)w;(void)h; int own=duolite_tick(); g_texId=(GLuint)(own?own:texId); }
 UNITY_INTERFACE_EXPORT void UNITY_INTERFACE_API hkSetBgTexture(int texId){ g_bgTexId=(GLuint)texId; }
 UNITY_INTERFACE_EXPORT void UNITY_INTERFACE_API hkSetFlip(int f){ g_flip=f; }
 UNITY_INTERFACE_EXPORT void UNITY_INTERFACE_API hkSetBgFlip(int f){ g_bgFlip=f; }

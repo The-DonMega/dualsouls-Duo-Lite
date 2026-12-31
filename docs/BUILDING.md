@@ -1,4 +1,38 @@
-# Building HK: Dual Souls
+# Building
+
+## Duo Lite version (v2.0)
+
+This version is made by changing the original dualsouls v1.0.3 APK. It does not need Unity. The C# code in the APK
+stays as igawa6 compiled it; the changes are in the native library (`native/`), which is rebuilt, plus the package
+name, version, one graphics setting, the bottom screen's aspect ratio and the update address.
+
+You need:
+- `dualsouls-v1.0.3-thor-arm64.apk` from the [original release](https://github.com/igawa6/dualsouls/releases/tag/1.0.3)
+- Java 17, Python 3 and [Apktool](https://apktool.org) (built with 3.0.3)
+- Android SDK build-tools (built with 35) and NDK (built with r27c)
+- a signing key:
+  `keytool -genkeypair -keystore my.keystore -alias key -keyalg RSA -keysize 2048 -validity 10000`
+
+Then:
+
+    APKTOOL=apktool.jar BUILD_TOOLS=<sdk>/build-tools/35.0.0 NDK=<ndk folder> \
+      KEYSTORE=my.keystore KEYSTORE_PASS=<password> \
+      tools/build-duolite.sh dualsouls-v1.0.3-thor-arm64.apk out
+
+Keep the signing key. An update signed with another key only installs after uninstalling, which deletes saves.
+
+Things to know when changing it:
+- `versionCode` stays 1. It is part of the game data's file name.
+- `native/duolite.c` finds game code by name at run time. The game has two text systems with the same class names,
+  `TMPro` and `TMProOld`. All of the game's text uses `TMProOld`; calling one on the other corrupts memory.
+- Unity functions ending in `_Injected` return handles, not object pointers.
+- `DUOLITE_LAYOUT` in `native/duolite.h` is only written when `hkds_layout.json` does not exist.
+- `Assets/` is kept as reference. Changes there have no effect on this build; the update address is also set in
+  the build script.
+
+# Building the original project
+
+The rest of this document is from dualsouls 1.x and describes building it from Unity.
 
 Everything happens on one Linux build machine with an Ubuntu chroot holding Unity
 6000.0.61f1 + the Android module. Nothing here needs Windows.

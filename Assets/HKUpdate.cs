@@ -10,7 +10,7 @@ using UnityEngine.Networking;
 // worse behaviour than asking.
 static class HKUpdate
 {
-    public const string Owner = "igawa6", Repo = "dualsouls";
+    public const string Owner = "The-DonMega", Repo = "dualsouls-Duo-Lite";
 
     public enum State { Idle, Checking, UpToDate, Available, Failed }
     public static State Status { get; private set; } = State.Idle;
@@ -46,7 +46,7 @@ static class HKUpdate
             if (req.result != UnityWebRequest.Result.Success)
             {
                 Status = State.Failed;
-                Message = "Could not reach GitHub — check your connection.";
+                Message = "Could not check for updates.";
                 yield break;
             }
 
