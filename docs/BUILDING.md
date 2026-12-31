@@ -4,7 +4,7 @@
 
 This version is made by changing the original dualsouls v1.0.3 APK. It does not need Unity. The C# code in the APK
 stays as igawa6 compiled it; the changes are in the native library (`native/`), which is rebuilt, plus the package
-name, version, one graphics setting, the bottom screen's aspect ratio and the update address.
+name, version, icon, one graphics setting, the bottom screen's aspect ratio and the update address.
 
 You need:
 - `dualsouls-v1.0.3-thor-arm64.apk` from the [original release](https://github.com/igawa6/dualsouls/releases/tag/1.0.3)
@@ -22,6 +22,7 @@ Then:
 Keep the signing key. An update signed with another key only installs after uninstalling, which deletes saves.
 
 Things to know when changing it:
+- The icon is drawn by `tools/icon/make-icon.py`; run it with `tools/icon/res` to update the files the build uses.
 - `versionCode` stays 1. It is part of the game data's file name.
 - `native/duolite.c` finds game code by name at run time. The game has two text systems with the same class names,
   `TMPro` and `TMProOld`. All of the game's text uses `TMProOld`; calling one on the other corrupts memory.

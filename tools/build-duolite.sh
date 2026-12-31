@@ -20,7 +20,7 @@ CC=$(ls "$NDK"/toolchains/llvm/prebuilt/*/bin/aarch64-linux-android26-clang)
 # 2. unpack and change the package
 java -jar "$APKTOOL" d -q -s -o "$W/app" "$APK"
 cp "$W/libhkgpu.so" "$W/app/lib/arm64-v8a/libhkgpu.so"
-[ -z "${ICON_RES:-}" ] || cp -R "$ICON_RES"/mipmap-* "$W/app/res/"   # optional replacement launcher icons
+cp -R "$REPO"/tools/icon/res/mipmap-* "$W/app/res/"
 python3 - "$W/app" "$ID" "$LABEL" "$VERSION" <<'PY'
 import re, struct, sys
 app, pkg, label, version = sys.argv[1:]

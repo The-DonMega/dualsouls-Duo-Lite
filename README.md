@@ -176,7 +176,7 @@ downloaded.
 - [docs/archive/dualsouls-1.x](docs/archive/dualsouls-1.x): README, release notes and documents from the original
   project.
 
-This repository contains no game data, artwork or audio. See
+This repository contains no game data, game artwork or audio. The app icon is original. See
 [REDISTRIBUTION-AUDIT.md](REDISTRIBUTION-AUDIT.md), written by igawa6 for the original release.
 
 ## Credits
