@@ -97,10 +97,13 @@ State lives in `tweaks.json`; per-save snapshots make reverts exact.
 
 ## Installing
 
-You need `dualsouls-duolite-v2.0-arm64.apk` (see [docs/BUILDING.md](docs/BUILDING.md)) and
-`hk-android-gog.xdelta` from the
-[dualsouls v1.0.3 release](https://github.com/igawa6/dualsouls/releases/tag/1.0.3). The patch works for both
-GOG and Steam copies.
+You need two files:
+
+- `dualsouls-duolite-v2.0-arm64.apk` from this repository's
+  [Releases page](https://github.com/The-DonMega/dualsouls-Duo-Lite/releases/latest).
+- `hk-android-gog.xdelta` from the
+  [dualsouls v1.0.3 release](https://github.com/igawa6/dualsouls/releases/tag/1.0.3). It works for both GOG and
+  Steam copies.
 
 1. Install the APK. It opens to its hub screen.
 2. Copy your whole **Hollow Knight folder** to the device: the folder that contains `Hollow Knight_Data`

@@ -20,8 +20,13 @@ First release of the Retroid Pocket Duo Lite version, based on igawa6's dualsoul
 - Long area names ran past the right margin.
 
 ## Known issues
-See the README.
+See the [README](https://github.com/The-DonMega/dualsouls-Duo-Lite#known-issues).
 
 ## Installing
-Uses the game data patch from dualsouls v1.0.3. The app has its own data folder, so the game data has to be built
+Steps are in the [README](https://github.com/The-DonMega/dualsouls-Duo-Lite#installing). You need your own copy of Hollow
+Knight and `hk-android-gog.xdelta` from the
+[dualsouls v1.0.3 release](https://github.com/igawa6/dualsouls/releases/tag/1.0.3). The app has its own data folder, so the game data has to be built
 or installed for it even if the original app is already set up. Saves can be moved with Save Files on the hub.
+
+SHA-256 of `dualsouls-duolite-v2.0-arm64.apk`:
+`09e5369d97aff411764e2b722efa56200afe67569b3f8c2484f4eab5e572f16d`
