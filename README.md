@@ -1,10 +1,16 @@
-# Hollow Knight DSL: dual-screen Hollow Knight for the Retroid Pocket Duo Lite
+# Hollow Knight for the Retroid Pocket Duo Lite
+
+Thank you to **Team Cherry** for Hollow Knight, and for the hard work that went into an awesome game. Please buy
+it, and Silksong.
 
 A version of [igawa6's dualsouls](https://github.com/igawa6/dualsouls), the dual-screen Android port of
 Hollow Knight for the AYN Thor, changed to run on the Retroid Pocket Duo Lite (4 GB). It is based on
 dualsouls v1.0.3 and uses the same game data (Hollow Knight 1.5.12620, GOG or Steam).
 
 You need your own copy of Hollow Knight on GOG or Steam.
+
+This has only been tested on one unit: a Retroid Pocket Duo Lite (4 GB) running GammaOS Next Lite (Android 14).
+Other devices and firmware are untested.
 
 ## Changes from dualsouls 1.0.3
 
@@ -41,7 +47,7 @@ Forgotten Crossroads, moving and fighting, bottom screen at 960x720:
 | 1280x720 | 45 | holds 45 (in-game counter) |
 | 960x540 | 60 | 49 fps average |
 
-Tested on one device running GammaOS Next Lite (Android 14). The original v1.0.3 ran at 23 to 27 fps in
+The original v1.0.3 ran at 23 to 27 fps in
 early areas on the same device.
 
 ## Bottom screen
@@ -184,8 +190,7 @@ This repository contains no game data, game artwork or audio. The app icon is or
 
 ## Credits
 
-- **Team Cherry** for Hollow Knight. Thank you for the hard work that went into an awesome game. Please buy it,
-  and Silksong.
+- **Team Cherry** for Hollow Knight.
 - **igawa6** for [dualsouls](https://github.com/igawa6/dualsouls), the original dual-screen port. The port itself,
   the bottom-screen features, the skin support and the mod menu are their work.
 - **PatnosDD** for the [PS Vita port](https://github.com/PatnosDD/Hollow-Knight-PsVita), which dualsouls follows.
