@@ -2,7 +2,7 @@
 # Builds the Retroid Pocket Duo Lite version from the original dualsouls v1.0.3 APK. See docs/BUILDING.md.
 # usage: APKTOOL=apktool.jar BUILD_TOOLS=<sdk>/build-tools/35.0.0 NDK=<ndk> KEYSTORE=<file> tools/build-duolite.sh <v1.0.3.apk> <out dir>
 set -euo pipefail
-VERSION=2.1; ID=duolite.dualsouls; LABEL="Hollow Knight DSL"
+VERSION=2.1.1; ID=duolite.dualsouls; LABEL="Hollow Knight DSL"
 REPO="$(cd "$(dirname "$0")/.." && pwd)"
 [ $# -eq 2 ] || { sed -n 2,3p "$0"; exit 1; }
 : "${APKTOOL:?path to apktool.jar}" "${BUILD_TOOLS:?Android build-tools folder}" "${NDK:?Android NDK folder}" "${KEYSTORE:?signing keystore}"

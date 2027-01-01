@@ -892,6 +892,25 @@ static void saveTime(void) {
   if (cam) SetEnabled(cam, 0);
 }
 
+// Popups on the bottom screen: the port fits one to the panel with 7% to spare and then lifts it by 10% of the
+// half-view, so a full-height one (the first charm) lost its title. Centre them. Done here because an existing
+// layout file is never rewritten; a file that sets its own compTutY keeps it.
+#define PORT_LIFT 0.10f
+static void centrePopups(void) {
+  static int state; static void *fCfg, *fLift;
+  if (state < 0 || !findScreen()) return;
+  if (!state) {
+    void *k = findClass("", "HKDualScreen"), *kl = findClass("", "HKLayout");
+    if (k && kl) { fCfg = il_field(k, "cfg"); fLift = il_field(kl, "compTutY"); }
+    state = fCfg && fLift ? 1 : -1; LOG("popup centring %s", state > 0 ? "ok" : "unavailable");
+    if (state < 0) return;
+  }
+  void* cfg = 0; float lift = 0, none = 0; il_getField(hkSelf, fCfg, &cfg);   // a new object after each reload
+  if (!cfg) return;
+  il_getField(cfg, fLift, &lift);
+  if (lift == PORT_LIFT) il_setField(cfg, fLift, &none);
+}
+
 int duolite_tick(void) {
   static unsigned n; static int ownTex, resWait, setRes, setBw;
   if (!resolve()) return 0;
@@ -902,6 +921,7 @@ int duolite_tick(void) {
   alignPrompt();
   iconTick();
   saveTime();
+  centrePopups();
   // resolution: re-assert if the game changes it, but give each request time to take effect
   int wantH = c_top ? c_top : (setRes ? 1080 : 0);
   if (resWait > 0) resWait--;

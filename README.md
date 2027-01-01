@@ -184,7 +184,7 @@ downloaded.
 - `native/duolite.c`, `native/duolite.h` and `native/hkgpu.c`: the Duo Lite changes.
 - `Assets/`: igawa6's scripts. Only the update address in `HKUpdate.cs` is changed.
 - [docs/BUILDING.md](docs/BUILDING.md): how to build the APK.
-- Release notes: [2.1](docs/RELEASE-NOTES-v2.1.md), [2.0](docs/RELEASE-NOTES-v2.0.md).
+- Release notes: [2.1.1](docs/RELEASE-NOTES-v2.1.1.md), [2.1](docs/RELEASE-NOTES-v2.1.md), [2.0](docs/RELEASE-NOTES-v2.0.md).
 - [docs/archive/dualsouls-1.x](docs/archive/dualsouls-1.x): README, release notes and documents from the original
   project.
 
