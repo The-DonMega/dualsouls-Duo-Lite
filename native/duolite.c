@@ -380,17 +380,19 @@ static int boxedInt(void* m, void* o) {
 
 // The port puts a new row under the one it copied. Move it below the screen's last option and give it that
 // option's neighbours for moving up and down. If anything is missing the row stays where it is.
-static void moveToBottom(void* ui, void* row, void* opt) {
-  static const char* names[4] = { "particlesOption", "shadersOption", "ditheringOption", "noiseOption" };
+// UIManager's own fields for these options hold their MenuSetting, not the row, so go through the rows themselves.
+static void moveToBottom(void* row, void* opt) {
+  void* h = dlopen("libil2cpp.so", RTLD_NOW | RTLD_NOLOAD);
+  unsigned char (*extends)(void*, void*, unsigned char) = h ? (unsigned char (*)(void*, void*, unsigned char))dlsym(h, "il2cpp_class_is_subclass_of") : 0;
   void *kc = findClass("UnityEngine", "Component"), *kt = findClass("UnityEngine", "Transform"), *ks = findClass("UnityEngine.UI", "Selectable"), *kn = findClass("UnityEngine.UI", "Navigation");
   void *mTr = kc ? il_method(kc, "get_transform", 0) : 0, *mPar = kt ? il_method(kt, "get_parent", 0) : 0, *mIdx = kt ? il_method(kt, "GetSiblingIndex", 0) : 0, *mSet = kt ? il_method(kt, "SetSiblingIndex", 1) : 0;
   void *fNav = ks ? il_field(ks, "m_Navigation") : 0, *fDown = kn ? il_field(kn, "m_SelectOnDown") : 0, *fAbove = il_field(A.k, "above"), *fBelow = il_field(A.k, "below");
-  if (!mTr || !mPar || !mIdx || !mSet || !fNav || !fDown || !fAbove || !fBelow) { LOG("added row: cannot be moved"); return; }
+  void *kRow = il_objClass(opt), *rows = FindAll(il_typeObj(il_classType(kRow)));
+  if (!extends || !rows || !ks || !extends(kRow, ks, 0) || !mTr || !mPar || !mIdx || !mSet || !fNav || !fDown || !fAbove || !fBelow) { LOG("added row: cannot be moved"); return; }
   void *box = getObj(getObj(opt, mTr), mPar), *list = getObj(box, mPar), *last = 0; int at = -1;
-  for (int i = 0; i < 4; i++) {
-    void *f = il_field(il_objClass(ui), names[i]), *o = 0;
-    if (f) il_getField(ui, f, &o);
-    if (!ptrOk(o) || !IsActive(NATIVE(o))) continue;
+  for (uint32_t i = 0; i < il_len(rows); i++) {
+    void* o = ITEM(rows, i);
+    if (!ptrOk(o) || NATIVE(o) == NATIVE(opt) || !extends(il_objClass(o), kRow, 0) || !IsActive(NATIVE(o))) continue;
     void *b = getObj(getObj(o, mTr), mPar), *l = getObj(b, mPar);
     int n = l && list && NATIVE(l) == NATIVE(list) ? boxedInt(mIdx, b) : -1;
     if (n > at) { at = n; last = o; }
@@ -399,8 +401,9 @@ static void moveToBottom(void* ui, void* row, void* opt) {
   if (!last || mine < 0) { LOG("added row: last option not found"); return; }
   if (mine < at) { void *a[1] = { &at }, *ex = 0; il_invoke(mSet, box, a, &ex); if (ex) return; }   // the others close up by one
   void* below = *(void**)((char*)last + il_offset(fNav) + il_offset(fDown) - 16);   // a struct inside the option
-  il_setField(row, fAbove, last); il_setField(row, fBelow, ptrOk(below) && below != opt ? below : 0);
-  LOG("added row: now %d, was %d, last option %d, next %s", boxedInt(mIdx, box), mine, at, ptrOk(below) ? "ok" : "none");
+  if (!ptrOk(below) || below == opt || !extends(il_objClass(below), ks, 0)) below = 0;
+  il_setField(row, fAbove, last); il_setField(row, fBelow, below);
+  LOG("added row: now %d, was %d, last option %d, next %s", boxedInt(mIdx, box), mine, at, below ? "ok" : "none");
 }
 
 // Once the Advanced screen is open, have the port add a row to it. Its Row object describes the row; the calls that
@@ -439,7 +442,7 @@ static void* addRow(MenuRow* r) {
   il_getField(row, A.opt, &opt);
   if (ex || !ptrOk(opt)) { A.state = -1; LOG("menu row %s: could not be added", r->caption); return 0; }
   A.row = row;
-  moveToBottom(ui, row, opt);
+  moveToBottom(row, opt);
   return opt;
 }
 

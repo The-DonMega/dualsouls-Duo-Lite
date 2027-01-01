@@ -21,4 +21,4 @@ copy of Hollow Knight and `hk-android-gog.xdelta` from the
 [dualsouls v1.0.3 release](https://github.com/igawa6/dualsouls/releases/tag/1.0.3).
 
 SHA-256 of `dualsouls-duolite-v2.1-arm64.apk`:
-`51cda5cf326886318cf8e9d8278f6fb517fa9e8051bda713235f66cf737f4d89`
+`2c9bb500c2066e6a7d8230bb6b1cf2c6c9c6fb79622ee1c8adc6df4b117fc79e`
