@@ -1,35 +1,34 @@
 # Hollow Knight for the Retroid Pocket Duo Lite
 
-Thank you to **Team Cherry** for Hollow Knight, and for the hard work that went into an awesome game. Please buy
-it, and Silksong.
+Thank you to **Team Cherry** for Hollow Knight, if not for their craft you would not be here on this github page wanting to play this.
 
 A version of [igawa6's dualsouls](https://github.com/igawa6/dualsouls), the dual-screen Android port of
-Hollow Knight for the AYN Thor, changed to run on the Retroid Pocket Duo Lite (4 GB). It is based on
-dualsouls v1.0.3 and uses the same game data (Hollow Knight 1.5.12620, GOG or Steam).
+Hollow Knight for the AYN Thor, changed to run on the Retroid Pocket Duo Lite (4 GB). It uses the same game data (Hollow Knight 1.5.12620, GOG or Steam).
 
 You need your own copy of Hollow Knight on GOG or Steam.
 
-This has only been tested on one unit: a Retroid Pocket Duo Lite (4 GB) running GammaOS Next Lite (Android 14).
-Other devices and firmware are untested.
+This has only been tested on a Retroid Pocket Duo Lite (4 GB) running GammaOS Next Lite (Android 14).
+Other devices and firmware are untested but can be assumed to function on similar devices, single screen mode is also an option for better performance but it was not the point of this port.
 
-## Changes from dualsouls 1.0.3
+## Changes for The Duo lite Edition
 
 Performance
 - Multithreaded rendering is on.
-- The top screen renders at 960x540, 1280x720 or 1920x1080. Default 1280x720.
+- The top screen renders at 854x480, 1280x720 or 1920x1080. Default 1280x720.
 - The frame rate cap is 30, 45 or 60. Default 45.
-- The bottom screen renders at 960x720 or 1280x960. Default 960x720. The original renders it at 2480x2160.
+- The bottom screen renders at 800x600, 960x720 or 1280x960. Default 960x720.
 - The dimmed copy of the game behind the bottom screen is replaced with black.
+- Fewer helper threads: 2 by default, 1 or 4 can be chosen. The original uses 4, 1 was the fastest in tests.
 
 The resolutions and the cap are set in the game's own **Options → Video** menu, apply immediately and are
-remembered. The bottom screen setting replaces the Full Screen row.
+remembered. The bottom screen setting replaces the Full Screen row. Helper Threads
+is under **Advanced**.
 
 Bottom screen
 - Laid out for the 4:3 panel, with even margins on the Map, Inventory and Charms tabs.
 - Text and icons are about 10% larger than the original layout on most of the screen.
-- Text no longer looks thin on the Inventory and Charms tabs.
 - Long item descriptions shrink to fit their column.
-- The button prompt under an item name lines up with its button.
+- Quick save/load is easier to access
 
 Fixes
 - Saving works on devices whose storage does not support hard links. On these, the original could not
@@ -39,13 +38,13 @@ The app installs as "Hollow Knight DSL" (`duolite.dualsouls`), next to the origi
 
 ### Measured frame rates
 
-Forgotten Crossroads, moving and fighting, bottom screen at 960x720:
+Done all across the Forgotten Crossroads, moving, fighting and lots of dying.
 
 | Top screen | Cap | Result |
 |---|---|---|
-| 1920x1080 | 30 | 28 fps average |
+| 1920x1080 | 30 | 28-30 fps average |
 | 1280x720 | 45 | holds 45 (in-game counter) |
-| 960x540 | 60 | 49 fps average |
+| 854x480 | 60 | 57-60 fps average with 1 helper thread |
 
 The original v1.0.3 ran at 23 to 27 fps in
 early areas on the same device.
@@ -96,16 +95,20 @@ Traversal and utility: always-run, auto-map, innate compass, innate geo magnet, 
 transitions, bench teleport (tap a bench pin on the map). Combat: nail damage ×N, damage cap,
 one-hit kills, damage received (vanilla / no mask loss / invincible), enemy HP bars, floating damage
 numbers, boss retry, secret radar. Charms: costs, unlimited notches, equip anywhere. Economy and
-journal: geo ×N, keep geo on death, journal one-kill, unlimited soul. Plus four save-state slots
-with save / load / delete.
+journal: geo ×N, keep geo on death, journal one-kill, unlimited soul.
 
 State lives in `tweaks.json`; per-save snapshots make reverts exact.
+
+## Save states
+
+Tap the disk icon next to the battery. There are four slots, each with save, load and delete; every button asks for a
+second tap. The icon only shows when the mod menu is on. Loading a slot replaces your current progress.
 
 ## Installing
 
 You need two files:
 
-- `dualsouls-duolite-v2.0-arm64.apk` from this repository's
+- The latest `dualsouls-duolite` APK from this repository's
   [Releases page](https://github.com/The-DonMega/dualsouls-Duo-Lite/releases/latest).
 - `hk-android-gog.xdelta` from the
   [dualsouls v1.0.3 release](https://github.com/igawa6/dualsouls/releases/tag/1.0.3). It works for both GOG and
@@ -181,11 +184,11 @@ downloaded.
 - `native/duolite.c`, `native/duolite.h` and `native/hkgpu.c`: the Duo Lite changes.
 - `Assets/`: igawa6's scripts. Only the update address in `HKUpdate.cs` is changed.
 - [docs/BUILDING.md](docs/BUILDING.md): how to build the APK.
-- [docs/RELEASE-NOTES-v2.0.md](docs/RELEASE-NOTES-v2.0.md): release notes.
+- Release notes: [2.1](docs/RELEASE-NOTES-v2.1.md), [2.0](docs/RELEASE-NOTES-v2.0.md).
 - [docs/archive/dualsouls-1.x](docs/archive/dualsouls-1.x): README, release notes and documents from the original
   project.
 
-This repository contains no game data, game artwork or audio. The app icon is original. See
+This repository contains no game data, game artwork or audio. The app icon was drawn for this project. See
 [REDISTRIBUTION-AUDIT.md](REDISTRIBUTION-AUDIT.md), written by igawa6 for the original release.
 
 ## Credits

@@ -4,6 +4,7 @@
 //   fps=45               frame cap (0 = leave the game's 120). 45 is paced here: Unity rounds it to 30
 //   bottom_width=960     bottom HUD texture width, 4:3 like the panel (0 = 2480)
 //   bottom_nosync=1      do not wait for the bottom panel's vsync
+//   job_threads=2        helper threads the engine may use: 1, 2 or 4
 //   detail_test=N        testing only: repeat Inventory descriptions N times (dropped when a setting changes)
 // Without the file the defaults below apply. All but bottom_nosync are
 // also written by the game's own Video menu (see menuTick).
@@ -14,6 +15,7 @@
 #include <elf.h>
 #include <errno.h>
 #include <fcntl.h>
+#include <jni.h>
 #include <link.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -28,7 +30,8 @@
 #define LOG(...) __android_log_print(ANDROID_LOG_INFO, "DUOLITE", __VA_ARGS__)
 
 volatile int duolite_nosync = 0;
-static int c_top, c_fps, c_bw, c_test;
+int duolite_nobackdrop = 0;
+static int c_top, c_fps, c_bw, c_test, c_jobs = 2;
 
 // ---- save fix ------------------------------------------------------------------------------------
 static int copyFile(const char* from, const char* to) {
@@ -218,22 +221,24 @@ static int loadCfg(void) {
     snprintf(path, sizeof path, "/storage/emulated/0/Android/data/%s/files/duolite.cfg", pkg);
   }
   struct stat st;
-  if (stat(path, &st)) { if (!had) return 0; had = 0; c_top = 720; c_fps = 45; c_bw = 960; duolite_nosync = 1; LOG("no config file, using defaults"); return 1; }
+  if (stat(path, &st)) { if (!had) return 0; had = 0; c_top = 720; c_fps = 45; c_bw = 960; c_jobs = 2; duolite_nosync = 1; LOG("no config file, using defaults"); return 1; }
   if (had == 1 && st.st_mtim.tv_sec == last.tv_sec && st.st_mtim.tv_nsec == last.tv_nsec) return 0;
   FILE* f = fopen(path, "re"); if (!f) return 0;
-  int top = 0, fps = 0, bw = 0, ns = 0, test = 0, v; char line[128], key[64];
+  int top = 0, fps = 0, bw = 0, ns = 0, test = 0, jobs = 2, v; char line[128], key[64];
   while (fgets(line, sizeof line, f)) if (sscanf(line, " %63[a-z_] = %d", key, &v) == 2) {
     if (!strcmp(key, "top_height")) top = v; else if (!strcmp(key, "fps")) fps = v;
     else if (!strcmp(key, "bottom_width")) bw = v; else if (!strcmp(key, "bottom_nosync")) ns = v;
     else if (!strcmp(key, "detail_test")) test = v;
+    else if (!strcmp(key, "job_threads")) jobs = v;
   }
   fclose(f);
   had = 1; last = st.st_mtim;
+  if (top == 540) top = 480;   // the lowest choice up to 2.0
   c_top = top ? (top < 360 ? 360 : top > 1080 ? 1080 : top) : 0;
   c_fps = fps ? (fps < 20 ? 20 : fps > 120 ? 120 : fps) : 0;
   c_bw = bw ? (bw < 620 ? 620 : bw > 2480 ? 2480 : bw) : 0;
-  duolite_nosync = ns != 0; c_test = test < 0 ? 0 : test > 8 ? 8 : test;
-  LOG("config top=%d fps=%d bottom=%d nosync=%d", c_top, c_fps, c_bw, duolite_nosync);
+  duolite_nosync = ns != 0; c_test = test < 0 ? 0 : test > 8 ? 8 : test; c_jobs = jobs < 1 ? 1 : jobs > 4 ? 4 : jobs;
+  LOG("config top=%d fps=%d bottom=%d nosync=%d jobs=%d", c_top, c_fps, c_bw, duolite_nosync, c_jobs);
   return 1;
 }
 
@@ -254,29 +259,33 @@ static void saveCfg(void) {
   char tmp[272]; snprintf(tmp, sizeof tmp, "%s.tmp", path);
   FILE* f = path[0] ? fopen(tmp, "we") : 0;
   if (!f) { LOG("could not save settings: %s", strerror(errno)); return; }
-  int bad = fprintf(f, "top_height=%d\nfps=%d\nbottom_width=%d\nbottom_nosync=%d\n", c_top, c_fps, c_bw, duolite_nosync) < 0;
+  int bad = fprintf(f, "top_height=%d\nfps=%d\nbottom_width=%d\nbottom_nosync=%d\njob_threads=%d\n", c_top, c_fps, c_bw, duolite_nosync, c_jobs) < 0;
   if (fclose(f) || bad || rename(tmp, path)) LOG("could not save settings: %s", strerror(errno));
 }
 
 // ---- the game's own Video menu -------------------------------------------------------------------
 // Its Resolution, Frame Rate Cap and Full Screen rows are PC settings that do nothing useful here; Full
-// Screen is renamed and becomes the bottom screen's resolution. While a row is
+// Screen is renamed and becomes the bottom screen's resolution. Helper Threads is an extra row on the Advanced
+// screen, made with the port's own code for adding rows (HKGameOptions). While a row is
 // on screen we keep our own option list in it and watch which entry is selected. The game refills the
 // list whenever the row is enabled, which is how we know to put ours back.
 typedef struct {
   const char* cls; int count; const char* text[3]; int val[3]; int* cfg; int isRes;
-  const char *caption, *desc;   // set = a plain row found by its Full Screen setting, and renamed
+  const char *caption, *desc;   // set = the Full Screen row, renamed, or an added row
+  int added;
   void *k, *list, *index, *localize, *active, *setTo, *updText, *updApply;   // class, fields, methods
   void *obj, *opts; int last, settle, dead, tries, shown;
   void* cap[2]; void* setText;
 } MenuRow;
-#define ROWS 3
+#define ROWS 4
 #define FULL_SCREEN 11   // MenuSetting.MenuSettingType.FullScreen
 static MenuRow menuRows[ROWS] = {
-  { "MenuResolutionSetting", 3, {"960 x 540", "1280 x 720", "1920 x 1080"}, {540, 720, 1080}, &c_top, 1 },
+  { "MenuResolutionSetting", 3, {"854 x 480", "1280 x 720", "1920 x 1080"}, {480, 720, 1080}, &c_top, 1 },
   { "MenuFrameCapSetting", 3, {"30", "45", "60"}, {30, 45, 60}, &c_fps, 0 },
-  { "MenuOptionHorizontal", 2, {"960 x 720", "1280 x 960"}, {960, 1280}, &c_bw, 0,
+  { "MenuOptionHorizontal", 3, {"800 x 600", "960 x 720", "1280 x 960"}, {800, 960, 1280}, &c_bw, 0,
     "Bottom Screen", "Resolution of the bottom screen. Lower is faster." },
+  { "MenuOptionHorizontal", 3, {"1", "2", "4"}, {1, 2, 4}, &c_jobs, 0,
+    "Helper Threads", "1 is fastest on the Duo Lite. The original uses 4.", 1 },
 };
 
 static void call(MenuRow* r, void* method, void** args) {
@@ -353,7 +362,93 @@ static void* findPlainRow(MenuRow* r, void* arr) {
   return row;   // the captions live and die with the row, which the caller keeps a handle on
 }
 
+static struct { void *k, *ui, *screen, *build, *captions, *splice, *opt, *rows, *row; int state; } A;   // the added row
+
+static void* nestedClass(void* k, const char* name) {
+  void* h = dlopen("libil2cpp.so", RTLD_NOW | RTLD_NOLOAD);
+  void* (*next)(void*, void**) = h ? (void* (*)(void*, void**))dlsym(h, "il2cpp_class_get_nested_types") : 0;
+  const char* (*nameOf)(void*) = h ? (const char* (*)(void*))dlsym(h, "il2cpp_class_get_name") : 0;
+  void *it = 0, *c = 0;
+  if (next && nameOf) while ((c = next(k, &it))) if (!strcmp(nameOf(c), name)) return c;
+  return 0;
+}
+
+static int boxedInt(void* m, void* o) {
+  void *ex = 0, *b = ptrOk(o) ? il_invoke(m, o, 0, &ex) : 0;
+  return b && !ex ? *(int*)((char*)b + 16) : -1;
+}
+
+// The port puts a new row under the one it copied. Move it below the screen's last option and give it that
+// option's neighbours for moving up and down. If anything is missing the row stays where it is.
+static void moveToBottom(void* ui, void* row, void* opt) {
+  static const char* names[4] = { "particlesOption", "shadersOption", "ditheringOption", "noiseOption" };
+  void *kc = findClass("UnityEngine", "Component"), *kt = findClass("UnityEngine", "Transform"), *ks = findClass("UnityEngine.UI", "Selectable"), *kn = findClass("UnityEngine.UI", "Navigation");
+  void *mTr = kc ? il_method(kc, "get_transform", 0) : 0, *mPar = kt ? il_method(kt, "get_parent", 0) : 0, *mIdx = kt ? il_method(kt, "GetSiblingIndex", 0) : 0, *mSet = kt ? il_method(kt, "SetSiblingIndex", 1) : 0;
+  void *fNav = ks ? il_field(ks, "m_Navigation") : 0, *fDown = kn ? il_field(kn, "m_SelectOnDown") : 0, *fAbove = il_field(A.k, "above"), *fBelow = il_field(A.k, "below");
+  if (!mTr || !mPar || !mIdx || !mSet || !fNav || !fDown || !fAbove || !fBelow) { LOG("added row: cannot be moved"); return; }
+  void *box = getObj(getObj(opt, mTr), mPar), *list = getObj(box, mPar), *last = 0; int at = -1;
+  for (int i = 0; i < 4; i++) {
+    void *f = il_field(il_objClass(ui), names[i]), *o = 0;
+    if (f) il_getField(ui, f, &o);
+    if (!ptrOk(o) || !IsActive(NATIVE(o))) continue;
+    void *b = getObj(getObj(o, mTr), mPar), *l = getObj(b, mPar);
+    int n = l && list && NATIVE(l) == NATIVE(list) ? boxedInt(mIdx, b) : -1;
+    if (n > at) { at = n; last = o; }
+  }
+  int mine = boxedInt(mIdx, box);
+  if (!last || mine < 0) { LOG("added row: last option not found"); return; }
+  if (mine < at) { void *a[1] = { &at }, *ex = 0; il_invoke(mSet, box, a, &ex); if (ex) return; }   // the others close up by one
+  void* below = *(void**)((char*)last + il_offset(fNav) + il_offset(fDown) - 16);   // a struct inside the option
+  il_setField(row, fAbove, last); il_setField(row, fBelow, ptrOk(below) && below != opt ? below : 0);
+  LOG("added row: now %d, was %d, last option %d, next %s", boxedInt(mIdx, box), mine, at, ptrOk(below) ? "ok" : "none");
+}
+
+// Once the Advanced screen is open, have the port add a row to it. Its Row object describes the row; the calls that
+// read and check its value are borrowed from one of the port's own rows, as menuTick sets the real value.
+static void* addRow(MenuRow* r) {
+  static void (*getStatic)(void*, void*); static void* (*newObject)(void*);
+  if (A.state < 0) return 0;
+  if (!A.state) {
+    void *h = dlopen("libil2cpp.so", RTLD_NOW | RTLD_NOLOAD), *k = findClass("", "HKGameOptions"), *ku = findClass("", "UIManager");
+    *(void**)&getStatic = dlsym(h, "il2cpp_field_static_get_value"); *(void**)&newObject = dlsym(h, "il2cpp_object_new");
+    A.k = k ? nestedClass(k, "Row") : 0;
+    if (A.k && ku) {
+      A.ui = il_field(ku, "_instance"); A.screen = il_field(ku, "advancedVideoMenuScreen"); A.opt = il_field(A.k, "opt"); A.rows = il_field(k, "rows");
+      A.build = il_method(k, "Build", 3); A.captions = il_method(k, "ApplyCaptions", 2); A.splice = il_method(k, "Splice", 1);
+    }
+    A.state = getStatic && newObject && A.ui && A.screen && A.opt && A.rows && A.build && A.captions && A.splice ? 1 : -1;
+    LOG("menu row %s: %s", r->caption, A.state > 0 ? "can be added" : "unavailable");
+    if (A.state < 0) return 0;
+  }
+  void *ui = 0, *scr = 0, *list = 0, *items = 0, *model = 0, *v = 0, *opt = 0;
+  getStatic(A.ui, &ui); if (!ptrOk(ui)) return 0;
+  il_getField(ui, A.screen, &scr); if (!ptrOk(scr) || !IsActive(NATIVE(scr))) return 0;
+  getStatic(A.rows, &list);
+  void* fItems = list ? il_field(il_objClass(list), "_items") : 0;
+  if (fItems) il_getField(list, fItems, &items);
+  if (items && il_len(items) > 1) model = ITEM(items, 1);   // Touch Controls: three choices, always available
+  void* row = model && il_objClass(model) == A.k ? newObject(A.k) : 0;
+  if (!row) { A.state = -1; LOG("menu row %s: no model row", r->caption); return 0; }
+  il_gcNew(row, 0);   // never freed: a menu is rebuilt a handful of times at most
+  static const char* same[2] = { "Get", "Available" };
+  for (int i = 0; i < 2; i++) { void* f = il_field(A.k, same[i]); v = 0; if (f) il_getField(model, f, &v); if (!v) { A.state = -1; return 0; } il_setField(row, f, v); }
+  il_setField(row, il_field(A.k, "Label"), il_string(r->caption)); il_setField(row, il_field(A.k, "Desc"), il_string(r->desc));
+  il_setField(row, il_field(A.k, "Options"), r->opts);
+  unsigned char no = 0; void *a[3] = { scr, row, &no }, *ex = 0;
+  il_invoke(A.build, 0, a, &ex);
+  il_getField(row, A.opt, &opt);
+  if (ex || !ptrOk(opt)) { A.state = -1; LOG("menu row %s: could not be added", r->caption); return 0; }
+  A.row = row;
+  moveToBottom(ui, row, opt);
+  return opt;
+}
+
 static void captions(MenuRow* r) {
+  if (r->added) {   // the game rebuilds the up/down order whenever the screen opens, so link the row in again too
+    unsigned char yes = 1; void *a[2] = { A.row, &yes }, *ex = 0;
+    il_invoke(A.captions, 0, a, &ex); ex = 0; il_invoke(A.splice, 0, a, &ex);
+    return;
+  }
   const char* s[2] = { r->caption, r->desc };
   for (int i = 0; i < 2; i++) if (ptrOk(r->cap[i])) {
     void *a[1] = { il_string(s[i]) }, *ex = 0;
@@ -384,16 +479,16 @@ static void menuTick(unsigned n) {
     if (r->dead) continue;
     if (r->obj && !NATIVE(r->obj)) r->obj = 0;   // destroyed with its scene
     if (!r->obj) {
-      if (n % 90 != (unsigned)i * 30) continue;
+      if (!r->added && n % 90 != (unsigned)i * 30) continue;
       if (!prepRow(r)) { LOG("menu row %s: not usable", r->cls); r->dead = 1; continue; }
-      void* arr = FindAll(il_typeObj(il_classType(r->k)));
-      if (!arr || !il_len(arr)) continue;
-      r->obj = r->caption ? findPlainRow(r, arr) : ITEM(arr, 0);
-      if (!r->obj) { if (r->caption && ++r->tries == 5) { LOG("menu row %s: not found", r->caption); r->dead = 1; } continue; }
+      void* arr = r->added ? 0 : FindAll(il_typeObj(il_classType(r->k)));
+      if (!r->added && (!arr || !il_len(arr))) continue;
+      r->obj = r->added ? addRow(r) : r->caption ? findPlainRow(r, arr) : ITEM(arr, 0);
+      if (!r->obj) { if (r->caption && !r->added && ++r->tries == 5) { LOG("menu row %s: not found", r->caption); r->dead = 1; } continue; }
       il_gcNew(r->obj, 0);   // never freed: a menu is rebuilt a handful of times at most
-      LOG("menu row %s: found (%u)", r->cls, il_len(arr));
+      LOG("menu row %s: found (%u)", r->caption ? r->caption : r->cls, arr ? il_len(arr) : 1);
     }
-    if (r->settle && --r->settle == 0) { *r->cfg = r->val[r->last]; saveCfg(); LOG("menu: %s = %s", r->cls, r->text[r->last]); }
+    if (r->settle && --r->settle == 0) { *r->cfg = r->val[r->last]; saveCfg(); LOG("menu: %s = %s", r->caption ? r->caption : r->cls, r->text[r->last]); }
     if (!NATIVE(r->obj) || !IsActive(NATIVE(r->obj))) { r->shown = 0; continue; }
     void* list = 0; int idx = 0;
     il_getField(r->obj, r->list, &list); il_getField(r->obj, r->index, &idx);
@@ -561,6 +656,239 @@ static void alignPrompt(void) {
   last = pos.y;
 }
 
+// ---- bottom-screen icons ---------------------------------------------------------------------------
+// The port draws the mod menu's gear over the FPS readout and keeps the save states at the end of that menu.
+// Here the gear moves to the gap between the readout and the Inventory tab, and the save states get their own
+// icon between the Charms tab and the battery. That icon opens the port's own pane with only the four slots
+// listed; the slots are taken out of the mod menu and of Options -> Mods. Both icons show only with the mod menu on.
+#define GEAR_X 0.1656f       // icon centres, fraction of the panel width
+#define STATES_X 0.8164f
+#define ICON_REACH 0.045f    // tap area either side of the centre
+#define ICON_TOP 0.82f       // tap area, fraction of the panel height
+#define ICON_BOTTOM 0.96f
+#define ICON_SCALE 0.208f    // about 48 of 960 lines
+#define SLOT1 19             // TW_SLOT1..TW_SLOT4 and the group header in HKDualScreen.Bottom.Tweaks.cs
+#define SLOT4 22
+#define STATES_HEADER -106
+enum { CLOSED, MODS, STATES };
+
+static JavaVM* jvm; static jclass auxClass;
+void duolite_java(JNIEnv* env, jclass c) {
+  if (auxClass) return;
+  (*env)->GetJavaVM(env, &jvm); auxClass = (jclass)(*env)->NewGlobalRef(env, c);
+}
+
+static int touchPos(float* x, float* y) {
+  static jmethodID mx, my; JNIEnv* e = 0;
+  if (!jvm || !auxClass || (*jvm)->GetEnv(jvm, (void**)&e, JNI_VERSION_1_6) != JNI_OK) return 0;
+  if (!mx) mx = (*e)->GetStaticMethodID(e, auxClass, "getTouchX", "()F");
+  if (mx && !my) my = (*e)->GetStaticMethodID(e, auxClass, "getTouchY", "()F");
+  if (!mx || !my) { (*e)->ExceptionClear(e); return 0; }
+  *x = (*e)->CallStaticFloatMethod(e, auxClass, mx); *y = (*e)->CallStaticFloatMethod(e, auxClass, my);
+  return 1;
+}
+
+typedef struct { float r, g, b, a; } Color;
+static void (*WorldPos)(void*, Vec3*); static void (*SetWorldPos)(void*, const Vec3*); static void (*SetScale)(void*, const Vec3*);
+static void (*SetColor)(void*, const Color*);
+static void (*il_classInit)(void*); static void (*il_getStatic)(void*, void*); static void (*il_setStatic)(void*, void*);
+
+static struct {
+  void *gearT, *gearSR, *gearTex, *frame, *cam, *battT, *lastTap, *tab, *open, *root, *sel, *arm, *clean;   // HKDualScreen fields
+  void *entries, *index, *st, *menuVisible, *slot;                                                 // static and settings fields
+  void *ensureGear, *close, *destroy, *getTr, *setPixels, *apply, *color32;
+  void *mods, *states;       // the two row lists
+  void *icon, *iconSR, *iconFrame;
+  int mode, tap, tabTap;
+} U;
+
+// Options -> Mods: have the port build its groups now and drop the save states before the screen is made.
+static void trimModsMenu(void) {
+  void *k = findClass("", "HKModsMenu"), *f = k ? il_field(k, "groups") : 0, *m = k ? il_method(k, "BuildGroups", 0) : 0, *arr = 0;
+  if (!f || !m) { LOG("mods menu: groups not found"); return; }
+  il_classInit(k);
+  if (!invoke(m, 0, 0, 0, 0)) return;
+  il_getStatic(f, &arr);
+  uint32_t n = arr ? il_len(arr) : 0, drop = n;
+  for (uint32_t i = 0; i < n; i++) {
+    void *g = ITEM(arr, i), *name = 0, *fn = g ? il_field(il_objClass(g), "Name") : 0;
+    if (fn) il_getField(g, fn, &name);
+    static const char want[] = "Save states";
+    int len = name ? *(int*)((char*)name + 16) : 0, same = len == (int)sizeof want - 1;
+    for (int c = 0; c < len && same; c++) same = ((uint16_t*)((char*)name + 20))[c] == want[c];
+    if (same) drop = i;
+  }
+  if (drop == n || n < 2) { LOG("mods menu: save states not found"); return; }
+  void* out = il_arrayNew(il_objClass(ITEM(arr, 0)), n - 1);
+  if (!out) return;
+  for (uint32_t i = 0, o = 0; i < n; i++) if (i != drop) il_barrier(out, (void**)((char*)out + 32) + o++, ITEM(arr, i));
+  il_setStatic(f, out);
+  LOG("mods menu: save states removed (%u groups left)", n - 1);
+}
+
+static int prepIcons(void) {
+  void* h = dlopen("libil2cpp.so", RTLD_NOW | RTLD_NOLOAD); if (!h) return 0;
+  void* (*ic)(const char*) = (void* (*)(const char*))dlsym(h, "il2cpp_resolve_icall");
+  *(void**)&il_classInit = dlsym(h, "il2cpp_runtime_class_init");
+  *(void**)&il_getStatic = dlsym(h, "il2cpp_field_static_get_value"); *(void**)&il_setStatic = dlsym(h, "il2cpp_field_static_set_value");
+  *(void**)&WorldPos = ic("UnityEngine.Transform::get_position_Injected"); *(void**)&SetWorldPos = ic("UnityEngine.Transform::set_position_Injected");
+  *(void**)&SetScale = ic("UnityEngine.Transform::set_localScale_Injected"); *(void**)&SetColor = ic("UnityEngine.SpriteRenderer::set_color_Injected");
+  void *k = findClass("", "HKDualScreen"), *kt = findClass("", "HKTweaks"), *ko = findClass("UnityEngine", "Object"), *kc = findClass("UnityEngine", "Component");
+  void *kx = findClass("UnityEngine", "Texture2D"), *ki = il_class(il_corlib(), "System", "Int32");
+  U.color32 = findClass("UnityEngine", "Color32");
+  if (!il_classInit || !il_getStatic || !il_setStatic || !WorldPos || !SetWorldPos || !SetScale || !SetColor || !GetOrtho) { LOG("icons: engine calls missing"); return 0; }
+  if (!k || !kt || !ko || !kc || !kx || !ki || !U.color32) { LOG("icons: classes missing"); return 0; }
+  struct { void** to; const char* name; } f[] = { {&U.gearT, "gearT"}, {&U.gearSR, "gearSR"}, {&U.gearTex, "gearTex"}, {&U.frame, "frameRoot"}, {&U.cam, "attrCam"},
+    {&U.battT, "battIconT"}, {&U.lastTap, "lastTapSeq"}, {&U.tab, "tab"}, {&U.open, "tweaksOpen"}, {&U.root, "tweaksRoot"}, {&U.sel, "twSel"}, {&U.arm, "twArm"},
+    {&U.clean, "twCleanInit"}, {&U.entries, "TW_ENTRIES"}, {&U.index, "twIdx"} };
+  for (size_t i = 0; i < sizeof f / sizeof *f; i++) if (!(*f[i].to = il_field(k, f[i].name))) { LOG("icons: no field %s", f[i].name); return 0; }
+  U.st = il_field(kt, "st"); U.ensureGear = il_method(k, "EnsureGear", 0); U.close = il_method(k, "CloseTweaksPane", 0);
+  U.destroy = il_method(ko, "Destroy", 1); U.getTr = il_method(kc, "get_transform", 0); U.setPixels = il_method(kx, "SetPixels32", 1); U.apply = il_method(kx, "Apply", 1);
+  if (!U.st || !U.ensureGear || !U.close || !U.destroy || !U.getTr || !U.setPixels || !U.apply) { LOG("icons: methods missing"); return 0; }
+  il_classInit(k); il_classInit(kt);
+  void* all = 0; il_getStatic(U.entries, &all);
+  int n = all ? (int)il_len(all) : 0, *a = all ? (int*)((char*)all + 32) : 0, cut = 0;
+  for (int i = 0; i < n; i++) cut += a[i] == STATES_HEADER || (a[i] >= SLOT1 && a[i] <= SLOT4);
+  if (cut != 5 || n <= cut) { LOG("icons: unexpected row list"); return 0; }
+  U.mods = il_arrayNew(ki, n - cut); U.states = il_arrayNew(ki, cut);
+  if (!U.mods || !U.states) return 0;
+  il_gcNew(U.mods, 0); il_gcNew(U.states, 0);
+  int *m = (int*)((char*)U.mods + 32), *s = (int*)((char*)U.states + 32);
+  for (int i = 0; i < n; i++) *(a[i] == STATES_HEADER || (a[i] >= SLOT1 && a[i] <= SLOT4) ? s++ : m++) = a[i];
+  il_setStatic(U.entries, U.mods); il_setStatic(U.index, 0);
+  il_getField(hkSelf, U.lastTap, &U.tap);
+  trimModsMenu();
+  return 1;
+}
+
+// A floppy disk, 48x48, y up.
+static int inDisk(float x, float y) {
+  if (x < 6 || x > 42 || y < 6 || y > 42 || x + y > 77) return 0;              // body, one corner cut
+  if (y > 29 && y < 39 && x > 14 && x < 32) return x > 25 && x < 29 && y > 31; // shutter and its slot
+  if (y > 9 && y < 24 && x > 12 && x < 36) return (y > 13 && y < 15.5f) || (y > 18 && y < 20.5f) ? x > 15 && x < 33 : 0;   // label with two lines
+  return 1;
+}
+
+// The port makes our icon too: with its gear fields blanked, EnsureGear builds a second one, which gets a new picture.
+static int makeIcon(void) {
+  void *t = 0, *sr = 0, *tex = 0, *nt = 0, *nsr = 0, *ntex = 0;
+  il_getField(hkSelf, U.gearT, &t); il_getField(hkSelf, U.gearSR, &sr); il_getField(hkSelf, U.gearTex, &tex);
+  il_setField(hkSelf, U.gearT, 0);
+  int ok = invoke(U.ensureGear, hkSelf, 0, 0, 0);
+  il_getField(hkSelf, U.gearT, &nt); il_getField(hkSelf, U.gearSR, &nsr); il_getField(hkSelf, U.gearTex, &ntex);
+  il_setField(hkSelf, U.gearT, t); il_setField(hkSelf, U.gearSR, sr); il_setField(hkSelf, U.gearTex, tex);
+  if (!ok || !ptrOk(nt) || !ptrOk(nsr) || !ptrOk(ntex)) return 0;
+  void* px = il_arrayNew(U.color32, 48 * 48); if (!px) return 0;
+  uint8_t* c = (uint8_t*)px + 32;
+  for (int y = 0; y < 48; y++) for (int x = 0; x < 48; x++, c += 4) {
+    int hit = 0;
+    for (int i = 0; i < 16; i++) hit += inDisk(x + (i % 4 + 0.5f) / 4, y + (i / 4 + 0.5f) / 4);
+    c[0] = c[1] = c[2] = 255; c[3] = (uint8_t)(hit * 235 / 16);
+  }
+  unsigned char no = 0;
+  if (!invoke(U.setPixels, ntex, px, 0, 0) || !invoke(U.apply, ntex, &no, 0, 0)) return 0;
+  il_gcNew(nt, 0); il_gcNew(nsr, 0);   // never freed: rebuilt only with the frame
+  U.icon = nt; U.iconSR = nsr;
+  return 1;
+}
+
+static void* tweakState(void) {
+  void* st = 0; il_getStatic(U.st, &st);
+  if (st && !U.slot) { void* k = il_objClass(st); U.menuVisible = il_field(k, "menuVisible"); U.slot = il_field(k, "stateSlot"); }
+  return st && U.menuVisible && U.slot ? st : 0;
+}
+
+static void setMode(int want) {
+  int was = U.mode; void* st = tweakState();
+  unsigned char yes = 1, no = 0; int zero = 0;
+  if (!st || (want == was && want == CLOSED)) { U.mode = want; return; }
+  if (want == STATES || was == STATES) {   // another set of rows: the port builds the pane again
+    void* root = 0;
+    invoke(U.close, hkSelf, 0, 0, 0);
+    il_getField(hkSelf, U.root, &root);
+    if (ptrOk(root)) invoke(U.destroy, 0, root, 0, 0);
+    il_setField(hkSelf, U.root, 0);
+    il_setStatic(U.entries, want == STATES ? U.states : U.mods); il_setStatic(U.index, 0);
+    int sel = 0;
+    if (want == STATES) { il_getField(st, U.slot, &sel); sel = SLOT1 + (sel < 1 ? 1 : sel > 4 ? 4 : sel) - 1; }
+    il_setField(hkSelf, U.sel, &sel);
+  }
+  if (want == CLOSED) invoke(U.close, hkSelf, 0, 0, 0);
+  else { il_setField(hkSelf, U.arm, &zero); il_setField(hkSelf, U.clean, &no); il_setField(hkSelf, U.open, &yes); }
+  U.mode = want;
+  LOG("pane: %s", want == STATES ? "save states" : want == MODS ? "mods" : "closed");
+}
+
+static void iconTick(void) {
+  static int state;
+  if (state < 0 || !findScreen()) return;
+  if (!state) { state = prepIcons() ? 1 : -1; LOG("bottom icons %s", state > 0 ? "ok" : "unavailable"); if (state < 0) return; }
+  void* st = tweakState(); if (!st) return;
+  int menuOn = 0; il_getField(st, U.menuVisible, &menuOn);
+
+  // A new number here means the port has just handled a tap on the companion screen. One that hit an icon is
+  // ours: work from the state before it, and undo a tab change (the tabs' tap areas are wide).
+  unsigned char open = 0; int tap = 0, tab[4] = {0}, want; float x = -1, y = -1;
+  il_getField(hkSelf, U.open, &open); il_getField(hkSelf, U.lastTap, &tap); il_getField(hkSelf, U.tab, tab);
+  want = !open || !menuOn ? CLOSED : U.mode ? U.mode : MODS;
+  if (menuOn && tap != U.tap && touchPos(&x, &y) && ptrOk(U.icon) && y > ICON_TOP && y < ICON_BOTTOM) {
+    int hit = x > GEAR_X - ICON_REACH && x < GEAR_X + ICON_REACH ? MODS : x > STATES_X - ICON_REACH && x < STATES_X + ICON_REACH ? STATES : 0;
+    if (hit) { want = U.mode == hit ? CLOSED : hit; tab[2] = U.tabTap; il_setField(hkSelf, U.tab, tab); if (open != (want != CLOSED)) open = 2; }
+  }
+  U.tap = tap; U.tabTap = tab[2];
+  if (want != U.mode || open == 2) setMode(want);
+
+  void *frame = 0, *cam = 0, *gear = 0, *gsr = 0, *batt = 0;
+  il_getField(hkSelf, U.frame, &frame); il_getField(hkSelf, U.cam, &cam);
+  if (!ptrOk(frame) || !ptrOk(cam)) return;
+  if (!ptrOk(U.icon) || U.iconFrame != frame) {
+    U.iconFrame = frame; U.icon = U.iconSR = 0;
+    if (!makeIcon()) { LOG("save-state icon: could not be made"); state = -1; return; }
+  }
+  void* ct = getObj(cam, U.getTr); if (!ct) return;
+  Vec3 c, p; float o = GetOrtho(NATIVE(cam)); WorldPos(NATIVE(ct), &c);
+  il_getField(hkSelf, U.battT, &batt);
+  static float row = -0.767f;   // the battery sits level with the tab names
+  if (ptrOk(batt)) { WorldPos(NATIVE(batt), &p); float v = (p.y - c.y) / o; if (v > -0.95f && v < -0.6f) row = v; }
+  float k = ICON_SCALE * o; Vec3 scale = { k, k, 1 };
+  p.y = c.y + row * o; p.z = 4; p.x = menuOn ? c.x + (STATES_X * 2 - 1) * o * 4 / 3 : c.x + 10 * o;   // out of view with the mod menu off
+  SetWorldPos(NATIVE(U.icon), &p); SetScale(NATIVE(U.icon), &scale);
+  Color dim = { 1, 1, 1, 0.6f }, lit = { 1, 1, 1, 1 };
+  SetColor(NATIVE(U.iconSR), U.mode == STATES ? &lit : &dim);
+  il_getField(hkSelf, U.gearT, &gear); il_getField(hkSelf, U.gearSR, &gsr);
+  if (!ptrOk(gear) || !ptrOk(gsr)) return;
+  p.x = c.x + (GEAR_X * 2 - 1) * o * 4 / 3;   // the port itself hides the gear with the mod menu off
+  SetWorldPos(NATIVE(gear), &p); SetScale(NATIVE(gear), &scale);
+  SetColor(NATIVE(gsr), U.mode == MODS ? &lit : &dim);
+}
+
+// Two savings of processor time, which is what limits the frame rate on this device:
+// - Two job threads instead of four, or one: fastest in tests. Chosen under Options -> Video -> Advanced. The fast cores are busy with the game, the renderer and sound, and waking more
+//   helpers for many tiny jobs costs the main thread more than they give back.
+// - The backdrop camera stays off while the layout has it draw nothing (bgMask 64). The port enables it again every
+//   frame, just before this. Its texture is then never filled, so hkgpu.c must not show it.
+#define NO_LAYERS 64
+static void saveTime(void) {
+  static int ready, all, cur; static void *fCam, *fCfg, *fMask; static void (*SetThreads)(int); static int (*GetThreads)(void);
+  if (!findScreen()) return;
+  if (!ready) {
+    void *k = findClass("", "HKDualScreen"), *kl = findClass("", "HKLayout"), *h = dlopen("libil2cpp.so", RTLD_NOW | RTLD_NOLOAD);
+    void* (*ic)(const char*) = h ? (void* (*)(const char*))dlsym(h, "il2cpp_resolve_icall") : 0;
+    if (k && kl) { fCam = il_field(k, "bgCaptureCam"); fCfg = il_field(k, "cfg"); fMask = il_field(kl, "bgMask"); }
+    if (ic) { *(void**)&SetThreads = ic("Unity.Jobs.LowLevel.Unsafe.JobsUtility::SetJobQueueMaximumActiveThreadCount"); *(void**)&GetThreads = ic("Unity.Jobs.LowLevel.Unsafe.JobsUtility::GetJobQueueWorkerThreadCount"); }
+    if (SetThreads && GetThreads) cur = all = GetThreads();
+    ready = 1; LOG("time savings: job threads %s, backdrop %s", all ? "ok" : "unavailable", fCam && fCfg && fMask ? "ok" : "unavailable");
+  }
+  int want = c_jobs < all ? c_jobs : all;
+  if (all > 1 && want != cur) { SetThreads(want); cur = want; LOG("job threads: %d of %d", want, all); }
+  void* cfg = 0; int mask = 0;
+  if (fCam && fCfg && fMask) il_getField(hkSelf, fCfg, &cfg);
+  if (cfg) il_getField(cfg, fMask, &mask);
+  duolite_nobackdrop = mask == NO_LAYERS;
+  void* cam = duolite_nobackdrop ? fieldObj(fCam) : 0;
+  if (cam) SetEnabled(cam, 0);
+}
+
 int duolite_tick(void) {
   static unsigned n; static int ownTex, resWait, setRes, setBw;
   if (!resolve()) return 0;
@@ -569,6 +897,8 @@ int duolite_tick(void) {
   alignRow();
   fitDetail();
   alignPrompt();
+  iconTick();
+  saveTime();
   // resolution: re-assert if the game changes it, but give each request time to take effect
   int wantH = c_top ? c_top : (setRes ? 1080 : 0);
   if (resWait > 0) resWait--;

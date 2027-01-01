@@ -162,13 +162,13 @@ static void OnRenderEvent(int eventId){
 
 UNITY_INTERFACE_EXPORT UnityRenderingEvent UNITY_INTERFACE_API hkGetRenderEventFunc(void){ return OnRenderEvent; }
 UNITY_INTERFACE_EXPORT void UNITY_INTERFACE_API hkSetTexture(int texId, int w, int h){ (void)w;(void)h; int own=duolite_tick(); g_texId=(GLuint)(own?own:texId); }
-UNITY_INTERFACE_EXPORT void UNITY_INTERFACE_API hkSetBgTexture(int texId){ g_bgTexId=(GLuint)texId; }
+UNITY_INTERFACE_EXPORT void UNITY_INTERFACE_API hkSetBgTexture(int texId){ g_bgTexId=duolite_nobackdrop?0:(GLuint)texId; }
 UNITY_INTERFACE_EXPORT void UNITY_INTERFACE_API hkSetFlip(int f){ g_flip=f; }
 UNITY_INTERFACE_EXPORT void UNITY_INTERFACE_API hkSetBgFlip(int f){ g_bgFlip=f; }
 UNITY_INTERFACE_EXPORT void UNITY_INTERFACE_API hkSetDim(float d){ g_dim=d; }
 
 JNIEXPORT void JNICALL Java_com_radit_hkaux_HKAux_nativeSetSurface(JNIEnv* env, jclass c, jobject surface){
-  (void)c;
+  duolite_java(env, c);
   ANativeWindow* nw = surface ? ANativeWindow_fromSurface(env, surface) : 0;
   if(g_pending){ ANativeWindow_release(g_pending); }
   g_pending = nw; g_swap = 1;
