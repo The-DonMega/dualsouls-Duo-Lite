@@ -2,7 +2,7 @@
 # Builds the Retroid Pocket Duo Lite version from the original dualsouls v1.0.3 APK. See docs/BUILDING.md.
 # usage: APKTOOL=apktool.jar BUILD_TOOLS=<sdk>/build-tools/35.0.0 NDK=<ndk> KEYSTORE=<file> tools/build-duolite.sh <v1.0.3.apk> <out dir>
 set -euo pipefail
-VERSION=2.1.1; ID=duolite.dualsouls; LABEL="Hollow Knight DSL"
+VERSION=2.1.2; ID=duolite.dualsouls; LABEL="Hollow Knight DSL"
 REPO="$(cd "$(dirname "$0")/.." && pwd)"
 [ $# -eq 2 ] || { sed -n 2,3p "$0"; exit 1; }
 : "${APKTOOL:?path to apktool.jar}" "${BUILD_TOOLS:?Android build-tools folder}" "${NDK:?Android NDK folder}" "${KEYSTORE:?signing keystore}"
@@ -41,11 +41,10 @@ with open(f'{app}/lib/arm64-v8a/libil2cpp.so', 'r+b') as f:
     f.seek(0x9c07c8); f.write(struct.pack('<f', 4 / 3))
 # Text compiled into the app, as in Assets/HKUpdate.cs. The table holds (length, position) pairs; new text goes at the
 # end of the file and its entry is pointed there.
+# The app copies this file to its data folder on first run and keeps that copy, so changes here reach new installs only.
 old, new = 'https://%sgithub.com/%sigawa6/dualsouls/releases/latest', 'https://%sgithub.com/%sThe-DonMega/dualsouls-Duo-Lite/releases/latest'
 texts = {old % u: new % u for u in (('api.', 'repos/'), ('', ''))}
 texts['Could not reach GitHub \u2014 check your connection.'] = 'Could not check for updates.'
-# the save states have their own icon now
-texts['\nLOAD replaces current\nprogress. Works with\nMASTER off.\n<alpha=#88>Buttons below confirm\non a second tap.'] = '\nLOAD replaces current\nprogress.\n\n<alpha=#88>Buttons below confirm\non a second tap.'
 name = f'{app}/assets/bin/Data/Managed/Metadata/global-metadata.dat'
 b = bytearray(open(name, 'rb').read())
 table, size, data = struct.unpack_from('<3i', b, 8)

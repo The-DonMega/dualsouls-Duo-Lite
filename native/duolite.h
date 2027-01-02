@@ -1,6 +1,6 @@
 #pragma once
 #include <jni.h>
-#define DUOLITE_LAYOUT "{\"bgMask\":64,\"zoomMul\":0.704,\"panX\":-3.45,\"panY\":0.39,\"compAreaNameY\":0.55," \
+#define DUOLITE_LAYOUT "{\"bgMask\":64,\"zoomMul\":0.704,\"panX\":-3.45,\"panY\":0.39,\"compAreaNameY\":0.45,\"compEquipRowY\":0.82," \
   "\"compAreaNameScale\":1.0,\"compStatsScale\":0.866,\"compTabScale\":2.339,\"compEquipRowScale\":0.242,\"compNoMapScale\":1.559," \
   "\"compDetailFont\":8.8,\"compNameFont\":11.0,\"compCtrlFont\":6.6,\"compCharmsNameFont\":9.9,\"compCharmsDescFont\":7.15," \
   "\"compFrameScale\":1.27,\"compSepW\":0.92,\"compTabY\":-1.058,\"compMapMargin\":0.108,\"compCharmsGridPct\":0.706," \

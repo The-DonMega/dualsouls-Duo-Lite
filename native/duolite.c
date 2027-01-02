@@ -865,6 +865,90 @@ static void iconTick(void) {
   SetColor(NATIVE(gsr), U.mode == MODS ? &lit : &dim);
 }
 
+// The save states have the pane to themselves: same arrangement as the port's, with larger text and more space between
+// the rows and between SAVE, LOAD and DELETE. The port puts the rows back at its own spacing every frame and then tests taps against
+// them, so stretch the pane's root and undo the stretch on each label: drawing and tap areas then agree.
+// Pane units: the view is 19.2 x 14.4, centred on the port's anchor.
+#define PANE_STRETCH 1.518f    // row step, times the port's 1.12
+#define PANE_X -1.2f          // whole pane, left ...
+#define PANE_Y -1.354f         // ... and down
+#define ROW_TEXT 1.3f
+#define BUTTON_TEXT 1.25f
+#define TITLE_TEXT 1.25f
+#define HEADER_TEXT (TITLE_TEXT * 5.8f / 4.0f)   // the port makes the left heading smaller (4.0) than the right one (5.8)
+#define BUTTON_X 3.9f         // from the pane's own origin
+// The left heading in the right one's white instead of gold. The port keeps its headings in a list of (label, renderer, id).
+static void whiteHeader(void) {
+  void *k = findClass("", "HKDualScreen"), *fT = il_field(k, "twDetTitle"), *fL = il_field(k, "twHdrRows"), *title = 0, *list = 0, *items = 0, *f, *m;
+  if (fT) il_getField(hkSelf, fT, &title);
+  if (fL) il_getField(hkSelf, fL, &list);
+  if (list && (f = il_field(il_objClass(list), "_items"))) il_getField(list, f, &items);
+  void* head = items && il_len(items) ? *(void**)((char*)items + 32) : 0;
+  if (!ptrOk(title) || !isA(head, il_objClass(title)) || !(m = il_method(il_objClass(head), "set_color", 1))) { LOG("save-state pane: heading colour unchanged"); return; }
+  Color white = { 1, 1, 1, 0.95f }; invoke(m, head, &white, 0, 0);
+}
+
+static void spreadPane(void) {
+  static int state; static void *done, *mGo, *mFind, *fRefresh; static void (*GetScale)(void*, Vec3*);
+  if (U.mode != STATES) done = 0;   // the pane is built again each time it opens
+  if (state < 0 || U.mode != STATES) return;
+  if (!state) {
+    void *h = dlopen("libil2cpp.so", RTLD_NOW | RTLD_NOLOAD), *kg = findClass("UnityEngine", "GameObject"), *kt = findClass("UnityEngine", "Transform");
+    void* (*ic)(const char*) = h ? (void* (*)(const char*))dlsym(h, "il2cpp_resolve_icall") : 0;
+    if (ic) *(void**)&GetScale = ic("UnityEngine.Transform::get_localScale_Injected");
+    if (kg) mGo = il_method(kg, "get_transform", 0);
+    if (kt) mFind = il_method(kt, "Find", 1);
+    fRefresh = il_field(findClass("", "HKDualScreen"), "tweaksRefreshAt");
+    state = GetScale && mGo && mFind && fRefresh && GetPos && SetPos ? 1 : -1; LOG("save-state pane layout %s", state > 0 ? "ok" : "unavailable");
+    if (state < 0) return;
+  }
+  void *root = 0, *t; il_getField(hkSelf, U.root, &root);
+  if (!ptrOk(root) || root == done) return;
+  t = getObj(root, mGo); if (!t) return;
+  // y: where a label goes in the view; rows keep the port's position
+  static const struct { const char* name; float text, y; int place; } L[] = {
+    {"TW_-106", HEADER_TEXT, 0, 0}, {"TW_19", ROW_TEXT, 0, 0}, {"TW_20", ROW_TEXT, 0, 0}, {"TW_21", ROW_TEXT, 0, 0}, {"TW_22", ROW_TEXT, 0, 0},
+    {"TWV_19", ROW_TEXT, 0, 0}, {"TWV_20", ROW_TEXT, 0, 0}, {"TWV_21", ROW_TEXT, 0, 0}, {"TWV_22", ROW_TEXT, 0, 0},
+    {"TW_-99", TITLE_TEXT, 3.2f, 1}, {"TW_-98", 1.2f, 2.1f, 1}, {"TW_-97", BUTTON_TEXT, -1.0f, 1}, {"TW_-96", BUTTON_TEXT, -2.3f, 1}, {"TW_-95", BUTTON_TEXT, -3.6f, 1},
+  };
+  int found = 0;
+  for (size_t i = 0; i < sizeof L / sizeof *L; i++) {
+    void *name = il_string(L[i].name), *c = 0; Vec3 v;
+    if (!name || !invoke(mFind, t, name, 0, &c) || !ptrOk(c)) { LOG("save-state pane: no %s", L[i].name); continue; }
+    GetScale(NATIVE(c), &v); v.x *= L[i].text; v.y *= L[i].text / PANE_STRETCH; SetScale(NATIVE(c), &v);
+    if (L[i].place) { GetPos(NATIVE(c), &v); v.x = BUTTON_X; v.y = (L[i].y - PANE_Y) / PANE_STRETCH; SetPos(NATIVE(c), &v); }
+    found++;
+  }
+  Vec3 v; GetPos(NATIVE(t), &v); v.x += PANE_X; v.y += PANE_Y; SetPos(NATIVE(t), &v);
+  Vec3 k = { 1, PANE_STRETCH, 1 }; SetScale(NATIVE(t), &k);
+  float now = 0; il_setField(hkSelf, fRefresh, &now);   // line the right-hand column up again at once
+  whiteHeader();
+  done = root; LOG("save-state pane: %d labels placed", found);
+}
+
+// The description under the state's name, shortened to make room for the buttons. The port writes its own twice a second;
+// keep the first line ("Slot 2 holds a snapshot.") and replace the rest. Done here because changes to the compiled-in
+// text only reach new installs.
+static void shortDetail(void) {
+  static const char tail[] = "LOAD replaces current\nprogress.\n<alpha=#88>Tap twice to confirm.";
+  static int state; static void *fBody, *kBody, *mGet, *mSet; enum { TAIL = sizeof tail - 1, MAX = 200 };
+  if (state < 0 || U.mode != STATES) return;
+  if (!state) { fBody = il_field(findClass("", "HKDualScreen"), "twDetBody"); state = fBody ? 1 : -1; if (state < 0) { LOG("save-state pane: no description field"); return; } }
+  void *o = 0, *str = 0; il_getField(hkSelf, fBody, &o);
+  if (!ptrOk(o)) return;
+  if (il_objClass(o) != kBody) { kBody = il_objClass(o); mGet = il_method(kBody, "get_text", 0); mSet = il_method(kBody, "set_text", 1); }
+  if (!mGet || !mSet || !invoke(mGet, o, 0, 0, &str) || !str) return;
+  int len = *(int*)((char*)str + 16), line = 0, same; const uint16_t* c = (const uint16_t*)((char*)str + 20);
+  while (line < len && c[line] != '\n') line++;
+  if (line == len || line + 1 + TAIL > MAX) return;
+  line++; same = len == line + TAIL;
+  for (int i = 0; i < TAIL && same; i++) same = c[line + i] == (unsigned char)tail[i];
+  if (same) return;
+  uint16_t out[MAX]; memcpy(out, c, line * 2);
+  for (int i = 0; i < TAIL; i++) out[line + i] = (unsigned char)tail[i];
+  void* text = il_stringN(out, line + TAIL); if (text) invoke(mSet, o, text, 0, 0);
+}
+
 // Two savings of processor time, which is what limits the frame rate on this device:
 // - Two job threads instead of four, or one: fastest in tests. Chosen under Options -> Video -> Advanced. The fast cores are busy with the game, the renderer and sound, and waking more
 //   helpers for many tiny jobs costs the main thread more than they give back.
@@ -892,23 +976,32 @@ static void saveTime(void) {
   if (cam) SetEnabled(cam, 0);
 }
 
-// Popups on the bottom screen: the port fits one to the panel with 7% to spare and then lifts it by 10% of the
-// half-view, so a full-height one (the first charm) lost its title. Centre them. Done here because an existing
-// layout file is never rewritten; a file that sets its own compTutY keeps it.
+// Layout corrections made here because an existing layout file is never rewritten. Only the exact old values are
+// replaced, so positions someone chose stay.
+// - Popups: the port fits one to the panel with 7% to spare and then lifts it by 10% of the half-view, so a
+//   full-height one (the first charm) lost its title. Centre them.
+// - 2.0 and 2.1 raised the area name into the row of equipped charms. Give each its own line: charms level with
+//   the masks, name level with the geo count.
 #define PORT_LIFT 0.10f
-static void centrePopups(void) {
-  static int state; static void *fCfg, *fLift;
+#define OLD_NAME_Y 0.55f
+#define PORT_CHARMS_Y 0.85f
+static void fixLayout(void) {
+  static int state; static void *fCfg, *fLift, *fName, *fCharms;
   if (state < 0 || !findScreen()) return;
   if (!state) {
     void *k = findClass("", "HKDualScreen"), *kl = findClass("", "HKLayout");
-    if (k && kl) { fCfg = il_field(k, "cfg"); fLift = il_field(kl, "compTutY"); }
-    state = fCfg && fLift ? 1 : -1; LOG("popup centring %s", state > 0 ? "ok" : "unavailable");
+    if (k && kl) { fCfg = il_field(k, "cfg"); fLift = il_field(kl, "compTutY"); fName = il_field(kl, "compAreaNameY"); fCharms = il_field(kl, "compEquipRowY"); }
+    state = fCfg && fLift && fName && fCharms ? 1 : -1; LOG("layout corrections %s", state > 0 ? "ok" : "unavailable");
     if (state < 0) return;
   }
-  void* cfg = 0; float lift = 0, none = 0; il_getField(hkSelf, fCfg, &cfg);   // a new object after each reload
+  void* cfg = 0; il_getField(hkSelf, fCfg, &cfg);   // a new object after each reload
   if (!cfg) return;
-  il_getField(cfg, fLift, &lift);
-  if (lift == PORT_LIFT) il_setField(cfg, fLift, &none);
+  float lift = 0, name = 0, charms = 0;
+  il_getField(cfg, fLift, &lift); il_getField(cfg, fName, &name); il_getField(cfg, fCharms, &charms);
+  if (lift == PORT_LIFT) { lift = 0; il_setField(cfg, fLift, &lift); }
+  if (name == OLD_NAME_Y && charms == PORT_CHARMS_Y) {
+    name = 0.45f; charms = 0.82f; il_setField(cfg, fName, &name); il_setField(cfg, fCharms, &charms);
+  }
 }
 
 int duolite_tick(void) {
@@ -920,8 +1013,10 @@ int duolite_tick(void) {
   fitDetail();
   alignPrompt();
   iconTick();
+  spreadPane();
+  shortDetail();
   saveTime();
-  centrePopups();
+  fixLayout();
   // resolution: re-assert if the game changes it, but give each request time to take effect
   int wantH = c_top ? c_top : (setRes ? 1080 : 0);
   if (resWait > 0) resWait--;
